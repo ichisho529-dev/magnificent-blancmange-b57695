@@ -1,5 +1,6 @@
 // The "where am I" views: satellite imagery (no key) and Mapillary street-level imagery (token).
 import { destination } from './util.js';
+import { trackPanorama } from './store.js';
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 
@@ -190,7 +191,7 @@ export class MapillaryView {
 }
 
 let googleLoading = null;
-function loadGoogle(key) {
+export function loadGoogle(key) {
   if (window.google?.maps?.StreetViewPanorama) return Promise.resolve();
   if (googleLoading) return googleLoading;
   googleLoading = new Promise((resolve, reject) => {
@@ -278,6 +279,7 @@ export class GoogleStreetView {
       this.pano.setZoom(0);
     }
     this.pano.setVisible(true);
+    trackPanorama();
     document.getElementById('game').classList.toggle('lock-view', rule === 'nmpz');
   }
 

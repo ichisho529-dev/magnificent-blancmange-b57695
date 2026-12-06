@@ -73,6 +73,7 @@
         <div><b id="stat-avg">—</b><small>平均スコア</small></div>
         <div><b id="stat-best">—</b><small>最高スコア</small></div>
       </div>
+      <div id="usage" class="usage" hidden></div>
       <ul id="history" class="history"></ul>
     </aside>
   </div>
@@ -147,8 +148,18 @@
         <li>「認証情報」→「認証情報を作成」→「APIキー」</li>
         <li>キーの制限で「ウェブサイト」を選び、このゲームのURL（例 <code>ichisho529-dev.github.io/*</code>）だけに限定</li>
       </ol>
-      毎月の無料枠内なら個人で遊ぶ分にはほぼ無料です。キーはこのブラウザ内にのみ保存されます。
+      キーはこのブラウザ内にのみ保存されます。キーを設定すると回答用の地図も Google マップになります。
     </div>
+    <label class="field">
+      <span>ストリートビューの月間上限（枚）</span>
+      <input id="set-svlimit" type="number" min="0" step="100" inputmode="numeric">
+    </label>
+    <p class="note">
+      Google の無料枠はストリートビュー <b>月5,000枚</b>・地図表示 <b>月10,000回</b>。1ゲーム＝約5枚です。
+      この上限に達するとゲームはストリートビューを使わなくなります（この端末で数えた目安です）。
+      確実に無料枠で止めるには、Google Cloud Console の「APIとサービス」→ Maps JavaScript API →「割り当て」で
+      <b>1日あたりの上限（例: 150）</b>も設定してください。
+    </p>
     <label class="field">
       <span>Mapillary アクセストークン（任意）</span>
       <input id="set-token" type="password" autocomplete="off" spellcheck="false" placeholder="MLY|1234567890|abcdef...">

@@ -10,7 +10,10 @@
 ## 機能
 - **マップ 10種**: 世界 / 日本 / ヨーロッパ / アジア / 北米 / 南米 / アフリカ / オセアニア / アメリカ合衆国 / 世界の大都市
 - **モード**: クラシック（5ラウンド・最大25,000点）、国当てストリーク（国をクリックして連続正解に挑戦）
-- **ビュー**: 衛星写真（Esri World Imagery・キー不要）、ストリート（Mapillary・無料トークンを設定画面で入力）
+- **ビュー**: 衛星写真（Esri World Imagery・キー不要）、Google ストリートビュー（Google Maps APIキー）、Mapillary（無料トークン）
+- Google APIキーを設定すると回答用の地図も Google マップに。キーがなければ OpenStreetMap（失敗時は Esri に自動切替）
+- Google の使用量（ストリートビュー枚数・地図読み込み回数）を端末ごとに月単位で記録し、設定した月間上限（初期値 4,500 枚）に達するとストリートビューを使わない
+- ホーム画面に追加できる PWA（オフライン起動対応）
 - **難易度**（初期ズーム・移動範囲）と **ルール**（移動あり / 移動なし / NMPZ）、**制限時間**
 - 正解との大圏距離から指数関数で採点（マップの広さに合わせてスケール）
 - 回答後に推測地点→正解の大圏ルートをアニメーション表示、国の正誤判定
@@ -36,5 +39,5 @@ Leaflet 1.9.4、d3-geo / d3-array、topojson-client、MapillaryJS 4.1.2（スト
 
 ## 地図・画像
 - 衛星写真: Esri World Imagery
-- 回答用地図: © OpenStreetMap contributors © CARTO
+- 回答用地図: © OpenStreetMap contributors / Esri / Google マップ
 - 街路画像: Mapillary

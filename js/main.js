@@ -2,10 +2,11 @@
 import { MAPS, DIFFICULTY, RULES, TIMES, db, loadData, pool, sampleLocation, countryAt } from './data.js';
 import { mulberry32, randomSeed, haversine, scoreFor, fmtDist, fmtNum, fmtTime, $, $$, h, sleep, countUp, b64urlEncode, b64urlDecode } from './util.js';
 import { Globe, drawRegion } from './globe.js';
-import { SatelliteView, MapillaryView, GoogleStreetView } from './views.js';
+import { SatelliteView, MapillaryView, GoogleStreetView, loadGoogle } from './views.js';
+import { GoogleGuessMap, GoogleRevealMap } from './gmaps.js';
 import { GuessMap, RevealMap } from './guessmap.js';
 import { sfx, setSound } from './audio.js';
-import { store, save, recordGame, configKey } from './store.js';
+import { store, save, recordGame, configKey, usage, panoramasLeft } from './store.js';
 
 const ROUNDS = 5;
 const MODES = { classic: 'クラシック', streak: '国当てストリーク' };
@@ -173,7 +174,25 @@ function refreshTitle() {
   globe.pins = store.games.slice(0, 40).flatMap((g) => (g.pins || []).map(([lat, lng]) => ({ lat, lng, color: '#fbbf24' })));
 }
 
+function renderUsage() {
+  const el = $('#usage');
+  el.hidden = !store.settings.googleKey;
+  if (el.hidden) return;
+  const u = usage();
+  const limit = store.settings.svLimit || 0;
+  const pct = limit ? Math.min(100, (u.sv / limit) * 100) : 100;
+  el.innerHTML = '';
+  el.append(
+    h('div', { class: 'u-head' }, h('b', {}, '今月のGoogle使用量'), h('small', {}, 'この端末で数えた目安')),
+    h('div', { class: 'u-row' }, h('span', {}, 'ストリートビュー'), h('b', {}, `${fmtNum(u.sv)} / ${fmtNum(limit)} 枚`)),
+    h('div', { class: `u-bar${pct >= 90 ? ' warn' : ''}` }, h('i', { style: { width: `${pct}%` } })),
+    h('div', { class: 'u-row' }, h('span', {}, 'あと遊べる目安'), h('b', {}, `約 ${fmtNum(Math.floor(panoramasLeft() / ROUNDS))} ゲーム`)),
+    h('div', { class: 'u-row' }, h('span', {}, '地図の読み込み'), h('b', {}, `${fmtNum(u.maps)} / 10,000 回`))
+  );
+}
+
 function renderHistory() {
+  renderUsage();
   const list = $('#history');
   list.innerHTML = '';
   const games = store.games.slice(0, 6);
@@ -210,6 +229,7 @@ function openSettings(which = null) {
   $('#set-sound').checked = store.settings.sound;
   $('#set-token').value = store.settings.mapillaryToken;
   $('#set-gkey').value = store.settings.googleKey;
+  $('#set-svlimit').value = store.settings.svLimit;
   $('#token-note').classList.toggle('highlight', which === 'street');
   $('#gkey-note').classList.toggle('highlight', which === 'gsv');
   dlg.showModal();
@@ -230,6 +250,7 @@ function bindSettings() {
     }
     store.settings.mapillaryToken = token;
     store.settings.googleKey = gkey;
+    store.settings.svLimit = Math.max(0, Math.round(Number($('#set-svlimit').value) || 0));
     setSound(store.settings.sound);
     if (needsKey(cfg.view)) cfg.view = 'sat';
     else if (settingsFor && !needsKey(settingsFor)) cfg.view = settingsFor;
@@ -251,19 +272,39 @@ function bindSettings() {
 
 // ───────────────────────────── game ─────────────────────────────
 
-function ensureViews() {
+let useGoogleMaps = null;
+/** With a Google key the answer maps are Google Maps; without one (or if it fails) they are OpenStreetMap. */
+async function googleMapsReady() {
+  if (useGoogleMaps !== null) return useGoogleMaps;
+  if (!store.settings.googleKey) return (useGoogleMaps = false);
+  try {
+    await loadGoogle(store.settings.googleKey);
+    useGoogleMaps = !window.__gmAuthError;
+  } catch {
+    useGoogleMaps = false;
+  }
+  return useGoogleMaps;
+}
+
+async function ensureViews() {
   if (!satView) satView = new SatelliteView($('#sat-view'));
-  if (!guessMap) guessMap = new GuessMap($('#guess-map'), onGuessChange);
-  if (!revealMap) revealMap = new RevealMap($('#reveal-map'));
+  const g = await googleMapsReady();
+  if (!guessMap) guessMap = g ? new GoogleGuessMap($('#guess-map'), onGuessChange) : new GuessMap($('#guess-map'), onGuessChange);
+  if (!revealMap) revealMap = g ? new GoogleRevealMap($('#reveal-map')) : new RevealMap($('#reveal-map'));
 }
 
 async function startGame(c, seed, challenge = null) {
+  if (c.view === 'gsv' && panoramasLeft() < (c.mode === 'classic' ? ROUNDS : 1)) {
+    toast(`今月のストリートビュー上限（${fmtNum(store.settings.svLimit)}枚）に達しました。設定で上限を変えるか、衛星写真で遊んでください。`, 6000);
+    return;
+  }
   sfx.start();
   cfg = { ...c };
   store.last = { ...c };
   save();
   showScreen('game');
-  ensureViews();
+  setLoading(true, '準備中…');
+  await ensureViews();
   let view;
   if (c.view === 'street') {
     if (!streetView) streetView = new MapillaryView($('#street-view'), store.settings.mapillaryToken);
@@ -348,6 +389,13 @@ async function nextRound() {
   closeMobileMap();
   setLoading(true, LOADING_LINES[Math.floor(Math.random() * LOADING_LINES.length)]);
   updateHud();
+  if (g.cfg.view === 'gsv' && panoramasLeft() < 1) {
+    setLoading(false);
+    toast('今月のストリートビュー上限に達したので、ここで終了します。', 6000);
+    if (g.rounds.length) finishGame();
+    else quitToTitle(true);
+    return;
+  }
   let loc;
   try {
     loc = await findLocation();
@@ -510,7 +558,7 @@ function finishGame() {
   const isBest = recordGame(g.cfg, { score, max, pins, seed: g.seed });
   renderSummary(g, score, isBest);
   showScreen('summary');
-  if (!summaryMap) summaryMap = new RevealMap($('#summary-map'));
+  if (!summaryMap) summaryMap = useGoogleMaps ? new GoogleRevealMap($('#summary-map')) : new RevealMap($('#summary-map'));
   requestAnimationFrame(() => summaryMap.summary(g.rounds));
   game = { ...g, state: 'done' };
 }

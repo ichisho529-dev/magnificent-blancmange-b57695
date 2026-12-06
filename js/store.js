@@ -2,7 +2,8 @@
 const KEY = 'globetrot.v1';
 
 const defaults = () => ({
-  settings: { sound: true, mapillaryToken: '', googleKey: '' },
+  settings: { sound: true, mapillaryToken: '', googleKey: '', svLimit: 4500 },
+  usage: { month: '', sv: 0, maps: 0 },
   last: { map: 'world', mode: 'classic', view: 'sat', diff: 'normal', rule: 'move', time: 0 },
   games: [],
   best: {},
@@ -14,7 +15,7 @@ function load() {
     const raw = JSON.parse(localStorage.getItem(KEY));
     if (raw && typeof raw === 'object') {
       const d = defaults();
-      return { ...d, ...raw, settings: { ...d.settings, ...raw.settings }, last: { ...d.last, ...raw.last } };
+      return { ...d, ...raw, settings: { ...d.settings, ...raw.settings }, usage: { ...d.usage, ...raw.usage }, last: { ...d.last, ...raw.last } };
     }
   } catch {}
   return defaults();
@@ -46,4 +47,31 @@ export function recordGame(cfg, result) {
   }
   save();
   return isBest;
+}
+
+// ── Google API usage, counted on this device for the current month ──
+// Google's free tier resets on the 1st of each month (US Pacific time).
+function monthKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function usage() {
+  if (store.usage.month !== monthKey()) store.usage = { month: monthKey(), sv: 0, maps: 0 };
+  return store.usage;
+}
+
+export function trackPanorama() {
+  usage().sv++;
+  save();
+}
+
+export function trackMapLoad() {
+  usage().maps++;
+  save();
+}
+
+/** Street View panoramas left before the player's monthly limit. */
+export function panoramasLeft() {
+  return Math.max(0, (store.settings.svLimit || 0) - usage().sv);
 }

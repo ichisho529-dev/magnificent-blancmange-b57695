@@ -3,9 +3,9 @@
 衛星写真や街路画像を見て、それが地球のどこかを当てる位置当てゲーム。ビルド不要の静的サイトです。
 
 ## 遊び方
-- `geo/index.html` を任意の静的サーバで配信（ES Modules を使うので `file://` では動きません）
-  - 例: `cd geo && python3 -m http.server 8000` → http://localhost:8000/
-  - Netlify では `/geo/` で公開されます
+- `index.html` を任意の静的サーバで配信（ES Modules を使うので `file://` では動きません）
+  - 例: `python3 -m http.server 8000` → http://localhost:8000/
+  - Netlify ではサイトのトップページで公開されます
 
 ## 機能
 - **マップ 10種**: 世界 / 日本 / ヨーロッパ / アジア / 北米 / 南米 / アフリカ / オセアニア / アメリカ合衆国 / 世界の大都市

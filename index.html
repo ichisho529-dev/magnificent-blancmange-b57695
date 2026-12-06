@@ -82,6 +82,8 @@
 <main id="game" class="screen" hidden>
   <div id="sat-view" class="view"></div>
   <div id="street-view" class="view" style="display:none"></div>
+  <div id="gsv-view" class="view" style="display:none"></div>
+  <div id="view-block" class="view-block"></div>
 
   <div class="hud">
     <div class="hud-item hud-map"><small>マップ</small><b id="hud-map"></b></div>
@@ -134,11 +136,25 @@
     <h2>設定</h2>
     <label class="check"><input type="checkbox" id="set-sound"> 効果音を鳴らす</label>
     <label class="field">
-      <span>Mapillary アクセストークン</span>
+      <span>Google Maps APIキー（ストリートビュー用）</span>
+      <input id="set-gkey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza...">
+    </label>
+    <div id="gkey-note" class="note">
+      「ストリートビュー」は Google のストリートビューを使います。APIキーの作り方：
+      <ol>
+        <li><a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a> でプロジェクトを作り、請求先（クレジットカード）を登録</li>
+        <li>「APIとサービス」→「ライブラリ」で <b>Maps JavaScript API</b> を有効化</li>
+        <li>「認証情報」→「認証情報を作成」→「APIキー」</li>
+        <li>キーの制限で「ウェブサイト」を選び、このゲームのURL（例 <code>ichisho529-dev.github.io/*</code>）だけに限定</li>
+      </ol>
+      毎月の無料枠内なら個人で遊ぶ分にはほぼ無料です。キーはこのブラウザ内にのみ保存されます。
+    </div>
+    <label class="field">
+      <span>Mapillary アクセストークン（任意）</span>
       <input id="set-token" type="password" autocomplete="off" spellcheck="false" placeholder="MLY|1234567890|abcdef...">
     </label>
     <p id="token-note" class="note">
-      「ストリート」ビューは <a href="https://www.mapillary.com/" target="_blank" rel="noopener">Mapillary</a> の街路画像を使います。
+      カード登録なしで使える街路写真です。<a href="https://www.mapillary.com/" target="_blank" rel="noopener">Mapillary</a> の街路画像を使います。
       無料アカウントを作成し、<a href="https://www.mapillary.com/dashboard/developers" target="_blank" rel="noopener">開発者ダッシュボード</a>でアプリを登録すると発行される
       <b>Client Token</b>（MLY| から始まる文字列）を貼り付けてください。トークンはこのブラウザ内にのみ保存されます。
     </p>

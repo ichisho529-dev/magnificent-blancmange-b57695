@@ -1,7 +1,7 @@
 // オフラインでも起動できるようにするサービスワーカー。
 // まずネットから最新版を取りに行き（3秒まで待つ）、取れなければ保存しておいた版を使う。
 // 地図タイルなど外部への通信はそのまま通す（保存しない）。
-const CACHE = 'globetrot-v1';
+const CACHE = 'globetrot-v2';
 const TIMEOUT_MS = 3000;
 const CORE = [
   './', './index.html', './manifest.webmanifest', './css/style.css',

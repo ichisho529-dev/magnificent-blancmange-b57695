@@ -2,14 +2,15 @@
 import { MAPS, DIFFICULTY, RULES, TIMES, db, loadData, pool, sampleLocation, countryAt } from './data.js';
 import { mulberry32, randomSeed, haversine, scoreFor, fmtDist, fmtNum, fmtTime, $, $$, h, sleep, countUp, b64urlEncode, b64urlDecode } from './util.js';
 import { Globe, drawRegion } from './globe.js';
-import { SatelliteView, MapillaryView } from './views.js';
+import { SatelliteView, MapillaryView, GoogleStreetView } from './views.js';
 import { GuessMap, RevealMap } from './guessmap.js';
 import { sfx, setSound } from './audio.js';
 import { store, save, recordGame, configKey } from './store.js';
 
 const ROUNDS = 5;
 const MODES = { classic: 'クラシック', streak: '国当てストリーク' };
-const VIEWS = { sat: '衛星写真', street: 'ストリート' };
+const VIEWS = { sat: '衛星写真', gsv: 'Googleストリートビュー', street: 'Mapillary' };
+const needsKey = (view) => (view === 'gsv' && !store.settings.googleKey) || (view === 'street' && !store.settings.mapillaryToken);
 const LOADING_LINES = [
   '衛星の軌道を調整中…',
   '地球をくるくる回しています…',
@@ -19,7 +20,7 @@ const LOADING_LINES = [
   '地図をたたみ直しています…',
 ];
 
-let globe, satView, streetView, guessMap, revealMap, summaryMap;
+let globe, satView, streetView, gsvView, guessMap, revealMap, summaryMap;
 let cfg = { ...store.last };
 let pendingChallenge = null;
 let game = null;
@@ -104,7 +105,7 @@ function buildTitle() {
   });
 
   segment('#seg-mode', 'mode', Object.entries(MODES).map(([k, v]) => [k, v, k === 'classic' ? '5ラウンド・距離で採点' : '国を当て続けろ']));
-  segment('#seg-view', 'view', [['sat', '衛星写真', 'キー不要・全世界'], ['street', 'ストリート', 'Mapillary・要トークン']]);
+  segment('#seg-view', 'view', [['sat', '衛星写真', 'キー不要・全世界'], ['gsv', 'ストリートビュー', 'Google・要APIキー'], ['street', 'Mapillary', '街路写真・要トークン']]);
   segment('#seg-diff', 'diff', Object.entries(DIFFICULTY).map(([k, v]) => [k, v.label, `ズーム ${v.zoom}`]));
   segment('#seg-rule', 'rule', Object.entries(RULES).map(([k, v]) => [k, v.label, v.desc]));
   segment('#seg-time', 'time', TIMES.map((t) => [t, t ? `${t}秒` : '無制限', '']));
@@ -123,8 +124,8 @@ function segment(sel, key, options) {
     root.append(
       h('button', { class: 'seg-btn', 'data-val': String(val), onclick: () => {
         sfx.click();
-        if (key === 'view' && val === 'street' && !store.settings.mapillaryToken) {
-          openSettings(true);
+        if (key === 'view' && needsKey(val)) {
+          openSettings(val);
           return;
         }
         cfg[key] = val;
@@ -159,7 +160,7 @@ function refreshTitle() {
       ),
       h('button', { class: 'btn btn-primary', onclick: () => {
         const ch = pendingChallenge;
-        if (ch.cfg.view === 'street' && !store.settings.mapillaryToken) return openSettings(true);
+        if (needsKey(ch.cfg.view)) return openSettings(ch.cfg.view);
         pendingChallenge = null;
         history.replaceState(null, '', location.pathname);
         startGame({ ...ch.cfg }, ch.seed, ch);
@@ -186,7 +187,7 @@ function renderHistory() {
     list.append(
       h('li', {},
         h('span', { class: 'h-map' }, map ? map.name : g.map),
-        h('span', { class: 'h-mode' }, `${MODES[g.mode] || ''}${g.view === 'street' ? ' · ストリート' : ''}`),
+        h('span', { class: 'h-mode' }, `${MODES[g.mode] || ''}${g.view && g.view !== 'sat' ? ' · ' + VIEWS[g.view] : ''}`),
         h('span', { class: 'h-score' }, g.mode === 'streak' ? `${g.score}連続` : fmtNum(g.score)),
         h('span', { class: 'h-date' }, `${d.getMonth() + 1}/${d.getDate()}`)
       )
@@ -202,23 +203,36 @@ function renderHistory() {
 
 // ───────────────────────────── settings ─────────────────────────────
 
-function openSettings(focusToken = false) {
+let settingsFor = null;
+function openSettings(which = null) {
+  settingsFor = typeof which === 'string' ? which : null;
   const dlg = $('#settings');
   $('#set-sound').checked = store.settings.sound;
   $('#set-token').value = store.settings.mapillaryToken;
-  $('#token-note').classList.toggle('highlight', !!focusToken);
+  $('#set-gkey').value = store.settings.googleKey;
+  $('#token-note').classList.toggle('highlight', which === 'street');
+  $('#gkey-note').classList.toggle('highlight', which === 'gsv');
   dlg.showModal();
-  if (focusToken === true) $('#set-token').focus();
+  if (which === 'street') $('#set-token').focus();
+  if (which === 'gsv') $('#set-gkey').focus();
 }
 
 function bindSettings() {
   $('#settings-form').addEventListener('submit', (e) => {
     e.preventDefault();
     store.settings.sound = $('#set-sound').checked;
-    store.settings.mapillaryToken = $('#set-token').value.trim();
+    const token = $('#set-token').value.trim();
+    const gkey = $('#set-gkey').value.trim();
+    if (token !== store.settings.mapillaryToken) streetView = null;
+    if (gkey !== store.settings.googleKey && gsvView) {
+      toast('APIキーを変更しました。反映のためページを再読み込みします');
+      setTimeout(() => location.reload(), 1200);
+    }
+    store.settings.mapillaryToken = token;
+    store.settings.googleKey = gkey;
     setSound(store.settings.sound);
-    if (!store.settings.mapillaryToken && cfg.view === 'street') cfg.view = 'sat';
-    streetView = null;
+    if (needsKey(cfg.view)) cfg.view = 'sat';
+    else if (settingsFor && !needsKey(settingsFor)) cfg.view = settingsFor;
     save();
     $('#settings').close();
     refreshTitle();
@@ -254,11 +268,11 @@ async function startGame(c, seed, challenge = null) {
   if (c.view === 'street') {
     if (!streetView) streetView = new MapillaryView($('#street-view'), store.settings.mapillaryToken);
     view = streetView;
-    satView.setVisible(false);
-  } else {
-    view = satView;
-    streetView?.setVisible(false);
-  }
+  } else if (c.view === 'gsv') {
+    if (!gsvView) gsvView = new GoogleStreetView($('#gsv-view'), store.settings.googleKey);
+    view = gsvView;
+  } else view = satView;
+  for (const v of [satView, streetView, gsvView]) if (v && v !== view) v.setVisible(false);
   view.setVisible(true);
   const map = MAPS.find((m) => m.id === c.map);
   const p = pool(map, { needPolygon: c.mode === 'streak' });
@@ -280,7 +294,7 @@ async function startGame(c, seed, challenge = null) {
   $('#hud-map').textContent = map.name + (c.mode === 'streak' ? ' · 国当て' : '');
   $('#game').classList.toggle('streak', c.mode === 'streak');
   $('#game').classList.toggle('no-zoom', c.rule === 'nmpz');
-  $('#game').classList.toggle('street', c.view === 'street');
+  $('#game').classList.toggle('street', c.view !== 'sat');
   updateHud();
   await nextRound();
 }
@@ -346,7 +360,7 @@ async function nextRound() {
   if (game !== g || !loc) return;
   g.current = loc;
   try {
-    await g.view.show(loc, DIFFICULTY[g.cfg.diff], g.cfg.rule);
+    await g.view.show(loc, DIFFICULTY[g.cfg.diff], g.cfg.rule, g.rng);
   } catch (e) {
     toast(e.message, 5000);
     quitToTitle(true);

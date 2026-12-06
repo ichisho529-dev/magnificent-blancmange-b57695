@@ -188,3 +188,118 @@ export class MapillaryView {
     if (v && this.viewer) this.viewer.resize();
   }
 }
+
+let googleLoading = null;
+function loadGoogle(key) {
+  if (window.google?.maps?.StreetViewPanorama) return Promise.resolve();
+  if (googleLoading) return googleLoading;
+  googleLoading = new Promise((resolve, reject) => {
+    window.__gmReady = () => resolve();
+    window.gm_authFailure = () => {
+      const e = new Error('Google APIキーが無効です（Maps JavaScript API の有効化・請求先・ウェブサイト制限を確認してください）');
+      window.__gmAuthError = e;
+      reject(e);
+    };
+    const s = document.createElement('script');
+    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&language=ja&callback=__gmReady`;
+    s.async = true;
+    s.onerror = () => {
+      googleLoading = null;
+      reject(new Error('Google マップを読み込めませんでした'));
+    };
+    document.head.append(s);
+  });
+  return googleLoading;
+}
+
+/** Google Street View (needs the player's own Maps JavaScript API key). */
+export class GoogleStreetView {
+  constructor(container, key) {
+    this.container = container;
+    this.key = key;
+    this.pano = null;
+  }
+
+  _find(location, radius) {
+    const sv = (this.sv ||= new google.maps.StreetViewService());
+    const S = google.maps.StreetViewSource;
+    return new Promise((resolve) => {
+      sv.getPanorama(
+        { location, radius, source: (S && (S.GOOGLE || S.OUTDOOR)) || undefined, preference: google.maps.StreetViewPreference?.NEAREST },
+        (data, status) => resolve(status === 'OK' ? data : null)
+      );
+    });
+  }
+
+  async prepare(loc) {
+    await loadGoogle(this.key);
+    if (window.__gmAuthError) throw window.__gmAuthError;
+    for (const radius of [800, 6000]) {
+      const data = await this._find({ lat: loc.lat, lng: loc.lng }, radius);
+      if (window.__gmAuthError) throw window.__gmAuthError;
+      if (data?.location?.pano) {
+        const ll = data.location.latLng;
+        return { ...loc, lat: ll.lat(), lng: ll.lng(), panoId: data.location.pano };
+      }
+    }
+    return null;
+  }
+
+  async show(loc, diff, rule, rng = Math.random) {
+    await loadGoogle(this.key);
+    this.loc = loc;
+    this.rule = rule;
+    this.heading = Math.floor(rng() * 360);
+    const canMove = rule === 'move';
+    const opts = {
+      pano: loc.panoId,
+      pov: { heading: this.heading, pitch: 0 },
+      zoom: 0,
+      addressControl: false,
+      showRoadLabels: false,
+      linksControl: canMove,
+      clickToGo: canMove,
+      keyboardShortcuts: canMove,
+      scrollwheel: rule !== 'nmpz',
+      disableDoubleClickZoom: rule === 'nmpz',
+      zoomControl: false,
+      panControl: false,
+      fullscreenControl: false,
+      enableCloseButton: false,
+      motionTracking: false,
+      motionTrackingControl: false,
+      imageDateControl: false,
+    };
+    if (!this.pano) this.pano = new google.maps.StreetViewPanorama(this.container, opts);
+    else {
+      this.pano.setOptions(opts);
+      this.pano.setPano(loc.panoId);
+      this.pano.setPov(opts.pov);
+      this.pano.setZoom(0);
+    }
+    this.pano.setVisible(true);
+    document.getElementById('game').classList.toggle('lock-view', rule === 'nmpz');
+  }
+
+  zoom(delta) {
+    if (!this.pano || this.rule === 'nmpz') return;
+    this.pano.setZoom(Math.max(0, Math.min(4, this.pano.getZoom() + delta)));
+  }
+
+  reset() {
+    if (!this.pano || !this.loc) return;
+    this.pano.setPano(this.loc.panoId);
+    this.pano.setPov({ heading: this.heading, pitch: 0 });
+    this.pano.setZoom(0);
+  }
+
+  get canZoom() {
+    return this.rule !== 'nmpz';
+  }
+
+  setVisible(v) {
+    this.container.style.display = v ? '' : 'none';
+    if (!v) document.getElementById('game').classList.remove('lock-view');
+    if (v && this.pano) google.maps.event.trigger(this.pano, 'resize');
+  }
+}

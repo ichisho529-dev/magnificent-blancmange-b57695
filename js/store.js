@@ -2,7 +2,7 @@
 const KEY = 'globetrot.v1';
 
 const defaults = () => ({
-  settings: { sound: true, mapillaryToken: '' },
+  settings: { sound: true, mapillaryToken: '', googleKey: '' },
   last: { map: 'world', mode: 'classic', view: 'sat', diff: 'normal', rule: 'move', time: 0 },
   games: [],
   best: {},

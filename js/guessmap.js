@@ -2,9 +2,38 @@
 import { db } from './data.js';
 import { greatCircle, sleep } from './util.js';
 
-export const BASEMAP = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-export const BASEMAP_NOLABEL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png';
-const ATTR = '© OpenStreetMap contributors © CARTO';
+// Keyless basemaps. Each list is tried in order: if a provider fails, the next one takes over.
+const OSM = { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap contributors', maxNativeZoom: 19 };
+const ESRI_STREET = { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles © Esri', maxNativeZoom: 18 };
+const ESRI_GRAY = { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles © Esri', maxNativeZoom: 16 };
+export const BASEMAP = [OSM, ESRI_STREET];
+export const BASEMAP_NOLABEL = [ESRI_GRAY, OSM];
+
+/** A tile layer that switches to the next provider when the current one keeps failing. */
+export function basemapLayer(list) {
+  let i = 0, ok = 0, bad = 0;
+  const layer = L.tileLayer(list[0].url, { attribution: list[0].attribution, maxNativeZoom: list[0].maxNativeZoom, maxZoom: 19, crossOrigin: false });
+  const use = (j) => {
+    i = j;
+    ok = 0;
+    bad = 0;
+    layer.options.maxNativeZoom = list[i].maxNativeZoom;
+    if (layer._map) layer._map.attributionControl.removeAttribution(layer.getAttribution());
+    layer.options.attribution = list[i].attribution;
+    if (layer._map) layer._map.attributionControl.addAttribution(list[i].attribution);
+    layer.setUrl(list[i].url);
+  };
+  layer.on('tileload', () => ok++);
+  layer.on('tileerror', () => {
+    if (++bad >= 3 && ok === 0 && i < list.length - 1) use(i + 1);
+  });
+  layer.setList = (l) => {
+    if (l === list) return;
+    list = l;
+    use(0);
+  };
+  return layer;
+}
 
 export function pinIcon(kind, label = '') {
   return L.divIcon({
@@ -29,7 +58,7 @@ export class GuessMap {
     this.onChange = onChange;
     this.map = L.map(container, { zoomControl: false, worldCopyJump: true, attributionControl: true, minZoom: 1 });
     this.map.attributionControl.setPrefix(false);
-    this.tiles = L.tileLayer(BASEMAP, { attribution: ATTR, subdomains: 'abcd', maxZoom: 19 }).addTo(this.map);
+    this.tiles = basemapLayer(BASEMAP).addTo(this.map);
     L.control.zoom({ position: 'topleft' }).addTo(this.map);
     this.marker = null;
     this.guess = null;
@@ -64,10 +93,10 @@ export class GuessMap {
     }
     if (countryMode) {
       this.countryLayer.addTo(this.map);
-      this.tiles.setUrl(BASEMAP_NOLABEL);
+      this.tiles.setList(BASEMAP_NOLABEL);
     } else {
       this.countryLayer?.remove();
-      this.tiles.setUrl(BASEMAP);
+      this.tiles.setList(BASEMAP);
     }
   }
 
@@ -119,7 +148,7 @@ export class RevealMap {
   constructor(container) {
     this.map = L.map(container, { zoomControl: false, worldCopyJump: false, attributionControl: true, minZoom: 1 });
     this.map.attributionControl.setPrefix(false);
-    L.tileLayer(BASEMAP, { attribution: ATTR, subdomains: 'abcd', maxZoom: 19 }).addTo(this.map);
+    basemapLayer(BASEMAP).addTo(this.map);
     L.control.zoom({ position: 'bottomright' }).addTo(this.map);
     this.layer = L.layerGroup().addTo(this.map);
   }

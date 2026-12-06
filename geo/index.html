@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07111f">
+<meta name="description" content="衛星写真やストリート画像から、ここが地球のどこかを当てる位置当てゲーム。">
+<title>GLOBETROT — ここは地球のどこ？</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%230b3b5c'/><path d='M20 40q15-14 28-4t22-6q6 14-6 22t-18 18q-14-2-20-14t-6-16z' fill='%235eead4'/><circle cx='50' cy='50' r='46' fill='none' stroke='%23fbbf24' stroke-width='5'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/d3-array.min.js"></script>
+<script src="vendor/d3-geo.min.js"></script>
+<script src="vendor/topojson-client.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+
+<div id="boot">
+  <div class="boot-logo">GLOBETROT</div>
+  <div class="boot-track"><i id="boot-bar"></i></div>
+  <p id="boot-msg">世界地図を広げています…</p>
+</div>
+
+<!-- ─────────────── TITLE ─────────────── -->
+<main id="title" class="screen" hidden>
+  <canvas id="globe" aria-hidden="true"></canvas>
+  <div class="title-wrap">
+    <header class="brand">
+      <h1>GLOBE<span>TROT</span></h1>
+      <p>ここは地球のどこ？ 衛星写真や街並みを手がかりに、場所を推理しよう。</p>
+      <div class="brand-actions">
+        <button id="how-btn" class="btn btn-ghost">遊び方</button>
+        <button id="settings-btn" class="btn btn-ghost">設定</button>
+      </div>
+    </header>
+
+    <div id="challenge-banner" class="challenge" hidden></div>
+
+    <section class="panel setup">
+      <h2>マップを選ぶ</h2>
+      <div id="map-grid" class="map-grid"></div>
+
+      <div class="opts">
+        <div class="opt-row"><h3>モード</h3><div id="seg-mode" class="seg"></div></div>
+        <div class="opt-row"><h3>ビュー</h3><div id="seg-view" class="seg"></div></div>
+        <div class="opt-row" id="row-diff"><h3>難易度</h3><div id="seg-diff" class="seg"></div></div>
+        <div class="opt-row"><h3>ルール</h3><div id="seg-rule" class="seg"></div></div>
+        <div class="opt-row"><h3>制限時間</h3><div id="seg-time" class="seg seg-compact"></div></div>
+      </div>
+
+      <div class="start-row">
+        <div id="start-summary" class="start-summary"></div>
+        <button id="start-btn" class="btn btn-primary btn-start">旅に出る <span>→</span></button>
+      </div>
+    </section>
+
+    <aside class="panel stats">
+      <h2>あなたの記録</h2>
+      <div class="stat-tiles">
+        <div><b id="stat-games">0</b><small>プレイ数</small></div>
+        <div><b id="stat-avg">—</b><small>平均スコア</small></div>
+        <div><b id="stat-best">—</b><small>最高スコア</small></div>
+      </div>
+      <ul id="history" class="history"></ul>
+    </aside>
+  </div>
+</main>
+
+<!-- ─────────────── GAME ─────────────── -->
+<main id="game" class="screen" hidden>
+  <div id="sat-view" class="view"></div>
+  <div id="street-view" class="view" style="display:none"></div>
+
+  <div class="hud">
+    <div class="hud-item hud-map"><small>マップ</small><b id="hud-map"></b></div>
+    <div class="hud-item"><small id="hud-round-label">ラウンド</small><b id="hud-round">1 / 5</b></div>
+    <div class="hud-item"><small id="hud-score-label">スコア</small><b id="hud-score">0</b></div>
+    <div class="hud-item hud-timer" hidden><small>残り時間</small><b id="hud-timer">0:00</b></div>
+  </div>
+
+  <div class="view-controls">
+    <button id="btn-reset" title="スタート地点に戻る (R)">⟲</button>
+    <button id="btn-zoom-in" class="zoom-btn" title="ズームイン (+)">＋</button>
+    <button id="btn-zoom-out" class="zoom-btn" title="ズームアウト (−)">－</button>
+    <button id="btn-quit" title="タイトルへ戻る">✕</button>
+  </div>
+
+  <div class="compass" aria-hidden="true"><span>N</span></div>
+
+  <div id="guess-wrap" class="guess-wrap" data-size="m">
+    <div class="gm-tools">
+      <button id="gm-bigger" title="大きく">⤢</button>
+      <button id="gm-smaller" title="小さく">⤡</button>
+      <button id="gm-pin" title="サイズを固定">📌</button>
+      <button id="gm-close" class="gm-close" title="閉じる">閉じる</button>
+    </div>
+    <div id="guess-map"></div>
+    <button id="guess-btn" class="btn btn-primary guess-btn" disabled>地図をクリックしてピンを置く</button>
+  </div>
+  <button id="map-fab" class="map-fab">🗺 地図を開いて回答</button>
+
+  <div id="loading" class="loading">
+    <div class="spinner"></div>
+    <p id="loading-text">読み込み中…</p>
+  </div>
+
+  <section id="result" class="result" hidden>
+    <div id="reveal-map"></div>
+    <div id="result-panel" class="result-panel panel"></div>
+  </section>
+</main>
+
+<!-- ─────────────── SUMMARY ─────────────── -->
+<main id="summary" class="screen" hidden>
+  <div id="summary-map"></div>
+  <div id="summary-panel" class="summary-panel panel"></div>
+</main>
+
+<!-- ─────────────── DIALOGS ─────────────── -->
+<dialog id="settings" class="dialog">
+  <form id="settings-form" method="dialog">
+    <h2>設定</h2>
+    <label class="check"><input type="checkbox" id="set-sound"> 効果音を鳴らす</label>
+    <label class="field">
+      <span>Mapillary アクセストークン</span>
+      <input id="set-token" type="password" autocomplete="off" spellcheck="false" placeholder="MLY|1234567890|abcdef...">
+    </label>
+    <p id="token-note" class="note">
+      「ストリート」ビューは <a href="https://www.mapillary.com/" target="_blank" rel="noopener">Mapillary</a> の街路画像を使います。
+      無料アカウントを作成し、<a href="https://www.mapillary.com/dashboard/developers" target="_blank" rel="noopener">開発者ダッシュボード</a>でアプリを登録すると発行される
+      <b>Client Token</b>（MLY| から始まる文字列）を貼り付けてください。トークンはこのブラウザ内にのみ保存されます。
+    </p>
+    <div class="dialog-actions">
+      <button type="button" id="set-clear" class="btn btn-ghost danger">記録を削除</button>
+      <span class="spacer"></span>
+      <button type="button" id="set-cancel" class="btn btn-ghost">キャンセル</button>
+      <button type="submit" class="btn btn-primary">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="how" class="dialog">
+  <h2>遊び方</h2>
+  <ol class="how-list">
+    <li><b>観察する</b> — 衛星写真（またはストリート画像）を見て、地形・植生・道路・建物・畑の形などから場所を推理します。</li>
+    <li><b>ピンを置く</b> — 右下の地図をクリックして推測地点にピンを置き、「回答する」（Space キー）。</li>
+    <li><b>採点</b> — 正解に近いほど高得点。1ラウンド最大 5,000 点 × 5 ラウンド。</li>
+    <li><b>国当てストリーク</b> — 国をクリックして回答。間違えるまで何連続で当てられるか挑戦！</li>
+  </ol>
+  <h3>ルール</h3>
+  <ul class="how-list">
+    <li><b>移動あり</b>：自由にスクロール・ズーム（難易度に応じた範囲内）</li>
+    <li><b>移動なし</b>：その場でズームだけ</li>
+    <li><b>NMPZ</b>：移動もズームもなし。最上級者向け</li>
+  </ul>
+  <h3>ショートカット</h3>
+  <p class="keys"><kbd>Space</kbd> 回答 / 次へ　<kbd>R</kbd> スタート地点へ　<kbd>+</kbd><kbd>−</kbd> ズーム</p>
+  <p class="note">結果画面の「チャレンジURL」を友達に送ると、まったく同じ場所で勝負できます。</p>
+  <div class="dialog-actions"><span class="spacer"></span><button id="how-close" class="btn btn-primary">閉じる</button></div>
+</dialog>
+
+<div id="toast" class="toast" role="status"></div>
+</body>
+</html>

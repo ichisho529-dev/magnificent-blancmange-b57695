@@ -42,6 +42,9 @@ async function boot() {
   $('#boot').classList.add('done');
   setTimeout(() => $('#boot').remove(), 700);
   showScreen('title');
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const mobile = matchMedia('(pointer: coarse)').matches;
+  $('#install-hint').hidden = standalone || !mobile;
 }
 
 function readChallenge() {
@@ -719,6 +722,10 @@ function confetti() {
 bindSettings();
 bindGameUi();
 boot();
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
 
 // handy for debugging from the console
 window.__globetrot = { get game() { return game; }, db, store };

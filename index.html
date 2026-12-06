@@ -2,11 +2,17 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GLOBETROT">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="theme-color" content="#07111f">
 <meta name="description" content="衛星写真やストリート画像から、ここが地球のどこかを当てる位置当てゲーム。">
 <title>GLOBETROT — ここは地球のどこ？</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%230b3b5c'/><path d='M20 40q15-14 28-4t22-6q6 14-6 22t-18 18q-14-2-20-14t-6-16z' fill='%235eead4'/><circle cx='50' cy='50' r='46' fill='none' stroke='%23fbbf24' stroke-width='5'/></svg>">
+<link rel="icon" type="image/png" href="icons/icon-192.png"><circle cx='50' cy='50' r='46' fill='%230b3b5c'/><path d='M20 40q15-14 28-4t22-6q6 14-6 22t-18 18q-14-2-20-14t-6-16z' fill='%235eead4'/><circle cx='50' cy='50' r='46' fill='none' stroke='%23fbbf24' stroke-width='5'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
@@ -33,6 +39,7 @@
     <header class="brand">
       <h1>GLOBE<span>TROT</span></h1>
       <p>ここは地球のどこ？ 衛星写真や街並みを手がかりに、場所を推理しよう。</p>
+      <p id="install-hint" class="install-hint" hidden>📲 共有ボタン →「ホーム画面に追加」で、アプリのように全画面で遊べます</p>
       <div class="brand-actions">
         <button id="how-btn" class="btn btn-ghost">遊び方</button>
         <button id="settings-btn" class="btn btn-ghost">設定</button>
